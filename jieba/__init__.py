@@ -14,6 +14,11 @@ from math import log
 from . import finalseg
 from ._compat import *
 
+# 导入多模态分词模块
+from .multimodal import MultimodalTokenizer
+from .causal_disambiguation import CausalDisambiguation
+from .low_resource import LowResourceLanguageTokenizer
+
 if os.name == 'nt':
     from shutil import move as _replace_file
 else:
@@ -617,3 +622,49 @@ def disable_parallel():
         pool = None
     cut = dt.cut
     cut_for_search = dt.cut_for_search
+
+# ------------------------------
+# 多模态分词接口
+# ------------------------------
+
+def multimodal_tokenizer(dictionary=DEFAULT_DICT):
+    """
+    创建多模态分词器
+    :param dictionary: 词典路径
+    :return: MultimodalTokenizer实例
+    """
+    from .multimodal import MultimodalTokenizer
+    return MultimodalTokenizer(Tokenizer(dictionary))
+
+# ------------------------------
+# 因果推断歧义消解接口
+# ------------------------------
+
+def causal_tokenizer(dictionary=DEFAULT_DICT):
+    """
+    创建带因果歧义消解的分词器
+    :param dictionary: 词典路径
+    :return: CausalDisambiguation实例
+    """
+    from .causal_disambiguation import CausalDisambiguation
+    return CausalDisambiguation(Tokenizer(dictionary))
+
+# ------------------------------
+# 低资源语言分词接口
+# ------------------------------
+
+def low_resource_tokenizer(language='tibetan', dictionary=DEFAULT_DICT, distill_model_path=None):
+    """
+    创建低资源语言分词器
+    :param language: 目标语言
+    :param dictionary: 基础中文词典路径
+    :param distill_model_path: 蒸馏模型路径
+    :return: LowResourceLanguageTokenizer实例
+    """
+    from .low_resource import LowResourceLanguageTokenizer
+    return LowResourceLanguageTokenizer(Tokenizer(dictionary), language, distill_model_path)
+
+# 保持向后兼容性的别名
+MultimodalTokenizer = multimodal_tokenizer
+CausalTokenizer = causal_tokenizer
+LowResourceTokenizer = low_resource_tokenizer
