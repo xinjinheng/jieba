@@ -64,6 +64,11 @@ class Tokenizer(object):
         self.initialized = False
         self.tmp_dir = None
         self.cache_file = None
+        # Filter configuration
+        self.filter_enabled = False
+        self.deny_words = set()
+        self.allow_pos = set()
+        self.deny_pos = set()
 
     def __repr__(self):
         return '<Tokenizer dictionary=%r>' % self.dictionary
@@ -286,6 +291,60 @@ class Tokenizer(object):
                 for elem in buf:
                     yield elem
 
+    def set_filter_rules(self, deny_words=None, allow_pos=None, deny_pos=None):
+        """
+        Set filter rules for segmentation results.
+
+        Parameters:
+            - deny_words: Set of words to be filtered out
+            - allow_pos: Set of POS tags to be allowed (only these tags will be kept)
+            - deny_pos: Set of POS tags to be denied (these tags will be filtered out)
+        """
+        self.deny_words = set(deny_words) if deny_words else set()
+        self.allow_pos = set(allow_pos) if allow_pos else set()
+        self.deny_pos = set(deny_pos) if deny_pos else set()
+
+    def enable_filter(self):
+        """
+        Enable filter for segmentation results.
+        """
+        self.filter_enabled = True
+
+    def disable_filter(self):
+        """
+        Disable filter for segmentation results.
+        """
+        self.filter_enabled = False
+
+    def _should_keep(self, word, pos=None):
+        """
+        Check if a word should be kept based on filter rules.
+
+        Parameters:
+            - word: The word to check
+            - pos: The POS tag of the word (if available)
+
+        Returns:
+            - True if the word should be kept, False otherwise
+        """
+        if not self.filter_enabled:
+            return True
+
+        # Check deny words
+        if word in self.deny_words:
+            return False
+
+        # Check POS filters if pos is available
+        if pos is not None:
+            # If allow_pos is set and pos is not in allow_pos, filter out
+            if self.allow_pos and pos not in self.allow_pos:
+                return False
+            # If deny_pos is set and pos is in deny_pos, filter out
+            if self.deny_pos and pos in self.deny_pos:
+                return False
+
+        return True
+
     def cut(self, sentence, cut_all=False, HMM=True, use_paddle=False):
         """
         The main function that segments an entire sentence that contains
@@ -323,17 +382,21 @@ class Tokenizer(object):
                 continue
             if re_han.match(blk):
                 for word in cut_block(blk):
-                    yield word
+                    if self._should_keep(word):
+                        yield word
             else:
                 tmp = re_skip.split(blk)
                 for x in tmp:
                     if re_skip.match(x):
-                        yield x
+                        if self._should_keep(x):
+                            yield x
                     elif not cut_all:
                         for xx in x:
-                            yield xx
+                            if self._should_keep(xx):
+                                yield xx
                     else:
-                        yield x
+                        if self._should_keep(x):
+                            yield x
 
     def cut_for_search(self, sentence, HMM=True):
         """
@@ -344,12 +407,12 @@ class Tokenizer(object):
             if len(w) > 2:
                 for i in xrange(len(w) - 1):
                     gram2 = w[i:i + 2]
-                    if self.FREQ.get(gram2):
+                    if self.FREQ.get(gram2) and self._should_keep(gram2):
                         yield gram2
             if len(w) > 3:
                 for i in xrange(len(w) - 2):
                     gram3 = w[i:i + 3]
-                    if self.FREQ.get(gram3):
+                    if self.FREQ.get(gram3) and self._should_keep(gram3):
                         yield gram3
             yield w
 
