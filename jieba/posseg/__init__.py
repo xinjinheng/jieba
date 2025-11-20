@@ -80,6 +80,11 @@ class POSTokenizer(object):
     def __init__(self, tokenizer=None):
         self.tokenizer = tokenizer or jieba.Tokenizer()
         self.load_word_tag(self.tokenizer.get_dict_file())
+        # Filter configuration (sync with tokenizer)
+        self.filter_enabled = self.tokenizer.filter_enabled
+        self.deny_words = self.tokenizer.deny_words
+        self.allow_pos = self.tokenizer.allow_pos
+        self.deny_pos = self.tokenizer.deny_pos
 
     def __repr__(self):
         return '<POSTokenizer tokenizer=%r>' % self.tokenizer
@@ -89,6 +94,62 @@ class POSTokenizer(object):
             # may be possible?
             raise NotImplementedError
         return getattr(self.tokenizer, name)
+
+    def set_filter_rules(self, deny_words=None, allow_pos=None, deny_pos=None):
+        """
+        Set filter rules for segmentation results.
+
+        Parameters:
+            - deny_words: Set of words to be filtered out
+            - allow_pos: Set of POS tags to be allowed (only these tags will be kept)
+            - deny_pos: Set of POS tags to be denied (these tags will be filtered out)
+        """
+        # Sync with tokenizer
+        self.tokenizer.set_filter_rules(deny_words, allow_pos, deny_pos)
+        self.filter_enabled = self.tokenizer.filter_enabled
+        self.deny_words = self.tokenizer.deny_words
+        self.allow_pos = self.tokenizer.allow_pos
+        self.deny_pos = self.tokenizer.deny_pos
+
+    def enable_filter(self):
+        """
+        Enable filter for segmentation results.
+        """
+        self.tokenizer.enable_filter()
+        self.filter_enabled = self.tokenizer.filter_enabled
+
+    def disable_filter(self):
+        """
+        Disable filter for segmentation results.
+        """
+        self.tokenizer.disable_filter()
+        self.filter_enabled = self.tokenizer.filter_enabled
+
+    def _should_keep(self, word, pos):
+        """
+        Check if a word should be kept based on filter rules.
+
+        Parameters:
+            - word: The word to check
+            - pos: The POS tag of the word
+
+        Returns:
+            - True if the word should be kept, False otherwise
+        """
+        if not self.filter_enabled:
+            return True
+
+        # Check deny words
+        if word in self.deny_words:
+            return False
+
+        # Check POS filters
+        if self.allow_pos and pos not in self.allow_pos:
+            return False
+        if self.deny_pos and pos in self.deny_pos:
+            return False
+
+        return True
 
     def initialize(self, dictionary=None):
         self.tokenizer.initialize(dictionary)
@@ -247,7 +308,8 @@ class POSTokenizer(object):
 
     def cut(self, sentence, HMM=True):
         for w in self.__cut_internal(sentence, HMM=HMM):
-            yield w
+            if self._should_keep(w.word, w.flag):
+                yield w
 
     def lcut(self, *args, **kwargs):
         return list(self.cut(*args, **kwargs))
